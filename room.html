@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rom</title>
+</head>
+<body>
+    <h1 id="roomTitle">Rom</h1>
+    <p id="status">kobler til...</p>
+    <p id="users"></p>
+    <input type="text" id="messageInput" placeholder="melding her" maxlength="500" disabled><br><br>
+    <button id="sendButton" onclick="sendMessage()" disabled>Send</button>
+    <div id="chatBox" style="border: 1px solid black; width: 50%; height: 300px; overflow-y: scroll;"></div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+        let username = params.get('name');
+
+        const chatBox = document.getElementById('chatBox');
+        const statusEl = document.getElementById('status');
+        const usersEl = document.getElementById('users');
+        const input = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendButton');
+
+        // The page has to be served by server.py so it can reach the WebSocket.
+        if (location.protocol === 'file:') {
+            statusEl.textContent = 'åpne denne siden via serveren (python server.py), ikke ved å dobbeltrykke på filen';
+            throw new Error('åpnet fra fil ://');
+        }
+        if (!code) {
+            location.replace('index.html');
+            throw new Error('mangler rom kode');
+        }
+        if (!username) {
+            username = (prompt('velg et brukernavn:') || '').trim() || 'Anonymous';
+        }
+
+        document.title = `Rom (${code})`;
+        document.getElementById('roomTitle').textContent = `Rom (${code})`;
+
+        let ws = null;
+        let retries = 0;
+
+        function setConnected(connected) {
+            input.disabled = !connected;
+            sendButton.disabled = !connected;
+            statusEl.textContent = connected ? 'koblet på' : 'kobler til på nytt...';
+            if (connected) input.focus();
+        }
+
+        function addToChat(el) {
+            chatBox.appendChild(el);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addChatMessage(m) {
+            const row = document.createElement('div');
+
+            const nameTag = document.createElement('span');
+            nameTag.textContent = m.name;
+            nameTag.style.fontWeight = 'bold';
+            nameTag.style.color = m.name === username ? '#2a6fdb' : '#333';
+            nameTag.style.marginRight = '8px';
+
+            const time = document.createElement('small');
+            time.textContent = new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            time.style.color = 'grey';
+            time.style.marginRight = '8px';
+
+            row.appendChild(nameTag);
+            row.appendChild(time);
+            row.appendChild(document.createTextNode(m.text));
+            addToChat(row);
+        }
+
+        function addSystemMessage(text) {
+            const row = document.createElement('div');
+            row.textContent = text;
+            row.style.color = 'grey';
+            row.style.fontStyle = 'italic';
+            addToChat(row);
+        }
+
+        function connect() {
+            const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+            ws = new WebSocket(proto + location.host + '/ws');
+
+            ws.onopen = () => {
+                retries = 0;
+                ws.send(JSON.stringify({ type: 'join', code: code, name: username }));
+                setConnected(true);
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'history') {
+                    chatBox.textContent = '';   // avoids duplicates after a reconnect
+                    data.messages.forEach(addChatMessage);
+                } else if (data.type === 'chat') {
+                    addChatMessage(data);
+                } else if (data.type === 'system') {
+                    addSystemMessage(data.text);
+                } else if (data.type === 'users') {
+                    usersEl.textContent = 'In this room: ' + data.users.join(', ');
+                }
+            };
+
+            ws.onclose = () => {
+                setConnected(false);
+                const delay = Math.min(1000 * 2 ** retries, 10000);
+                retries++;
+                setTimeout(connect, delay);
+            };
+        }
+
+        function sendMessage() {
+            const text = input.value.trim();
+            if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({ type: 'chat', text: text }));
+            input.value = '';
+            input.focus();
+        }
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        connect();
+    </script>
+</body>
+</html>

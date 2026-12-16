@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="indexstyle.css">
+    <title>melding ting</title>
+</head>
+<body>
+    <h1>melding tjeneste</h1>
+
+    <p>brukernavn:</p>
+    <input type="text" id="usernameInput" maxlength="20"><br><br>
+
+    <p>enter room code:</p>
+    <input type="text" id="roomCodeInput" name="roomCode" value=""><br><br>
+    <button onclick="joinRoom()">bli med</button>
+    <p>or</p>
+    <button onclick="createRoom()">lag rom</button>
+
+    <script>
+        function goToRoom(code) {
+            const name = document.getElementById('usernameInput').value.trim();
+            if (!name) {
+                alert('skriv brukernavn først');
+                return;
+            }
+            location.href = 'room.html?code=' + encodeURIComponent(code) +
+                            '&name=' + encodeURIComponent(name);
+        }
+
+        function joinRoom() {
+            const code = document.getElementById('roomCodeInput').value.trim();
+            if (!code) {
+                alert('få med rom koden så den ikke føler seg ekskludert');
+                return;
+            }
+            goToRoom(code);
+        }
+
+        function createRoom() {
+            goToRoom(Math.random().toString(36).slice(2, 8));
+        }
+    </script>
+</body>
+</html>
